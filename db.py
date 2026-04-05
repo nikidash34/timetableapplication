@@ -25,7 +25,7 @@ def init_db(conn):
         # 2. Teacher — depends on room
     cursor.execute("""
             CREATE TABLE IF NOT EXISTS teacher (
-                id           TEXT PRIMARY KEY,
+                id           INTEGER PRIMARY KEY,
                 name         TEXT NOT NULL,
                 home_room_id INTEGER,
                 FOREIGN KEY (home_room_id) REFERENCES room(id)
@@ -37,34 +37,46 @@ def init_db(conn):
             CREATE TABLE IF NOT EXISTS schoolclass (
                 id           INTEGER PRIMARY KEY,
                 name         TEXT NOT NULL,
-                teacher_id   TEXT,
+                teacher_id   INTEGER,
                 home_room_id INTEGER,
                 FOREIGN KEY (teacher_id)   REFERENCES teacher(id),
                 FOREIGN KEY (home_room_id) REFERENCES room(id)
             )
         """)
 
-        # 4. Teacher subjects — which subjects a teacher can teach
     cursor.execute("""
-            CREATE TABLE IF NOT EXISTS teacher_subjects (
-                teacher_id TEXT,
+            CREATE TABLE IF NOT EXISTS subject (
                 subject    TEXT,
-                PRIMARY KEY (teacher_id, subject),
-                FOREIGN KEY (teacher_id) REFERENCES teacher(id)
+                subject_id INTEGER PRIMARY KEY,
+                PRIMARY KEY (subject, subject_id),
             )
         """)
+
+        # 4. Teacher subjects — which subjects a teacher can teach
+    cursor.execute("""
+            CREATE TABLE IF NOT EXISTS teacher_subject (
+                subject    TEXT,
+                subject_id INTEGER,
+                teacher_id INTEGER,
+                PRIMARY KEY (teacher_id, subject, subject_id),
+                FOREIGN KEY (teacher_id) REFERENCES teacher(id),
+                FOREIGN KEY (subject_id) REFERNCES subject(id)
+            )
+        """)
+    
 
         # 5. Lesson requirements — which subjects a class needs and how many hours
     cursor.execute("""
             CREATE TABLE IF NOT EXISTS lesson_requirements (
                 id         INTEGER PRIMARY KEY,
                 class_id   INTEGER,
-                teacher_id TEXT,
-                subject    TEXT,
+                subject_id INTEGER,
+                teacher_id INTEGER,
                 hours      INTEGER,
                 room_type  TEXT DEFAULT 'normal',
                 FOREIGN KEY (class_id)   REFERENCES schoolclass(id),
-                FOREIGN KEY (teacher_id) REFERENCES teacher(id)
+                FOREIGN KEY (subject_id) REFERENCES teacher_subject(id),
+                FOREIGN KEY (teacher_id) REFERENCES teacher_subject(teacher_id)
             )
         """)
 
@@ -195,3 +207,82 @@ def delete_schoolclass(conn, id):
     cursor = conn.cursor()
     cursor.execute("DELETE FROM schoolclass WHERE id = ?", (id,))
     conn.commit()
+
+
+
+
+
+# Below, the functions allow to fetch data from the db
+
+def get_teacher(conn, id) -> teacher:
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, home_room_id FROM teacher WHERE id = ?", (id,))
+    row = cursor.fetchone()
+    if row is None:
+        return None
+    subjects = get_teacher_subjects(conn, row[0])
+    unavailabilities = get_teacher_unavailabilities(conn, row[0])
+    return teacher(name=row[1], id=row[0], unavailability=unavailabilities, subjects=subjects, )
+
+def get_all_teachers(conn) -> list[teacher]:
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM teacher")
+    return [get_teacher(conn, row[0]) for row in cursor.fetchall()]
+
+def get_teacher_subjects(conn, teacher_id) -> set:
+    cursor = conn.cursor()
+    cursor.execute("SELECT subject FROM teacher_subjects WHERE teacher_id = ?", (teacher_id,))
+    return {row[0] for row in cursor.fetchall()}
+
+def get_teacher_unavailabilities(conn, teacher_id) -> set:
+    cursor = conn.cursor()
+    cursor.execute("SELECT day, hour FROM unavailabilities_teacher WHERE teacher_id = ?", (teacher_id,))
+    return {(row[0], row[1]) for row in cursor.fetchall()}
+
+def get_room(conn, id) -> room:
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, capacity, type FROM room WHERE id = ?", (id,))
+    row = cursor.fetchone()
+    if row is None:
+        return None
+    unavailabilities = get_room_unavailabilities(conn, row[0])
+    return room(name=row[1], id=row[0], unavailability=unavailabilities, speciality=row[3])
+
+def get_all_rooms(conn) -> list[room]:
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM room")
+    return [get_room(conn, row[0]) for row in cursor.fetchall()]
+
+def get_room_unavailabilities(conn, room_id) -> set:
+    cursor = conn.cursor()
+    cursor.execute("SELECT day, hour FROM unavailabilities_room WHERE room_id = ?", (room_id,))
+    return {(row[0], row[1]) for row in cursor.fetchall()}
+
+def get_schoolclass(conn, id) -> schoolclass:
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, teacher_id, home_room_id FROM schoolclass WHERE id = ?", (id,))
+    row = cursor.fetchone()
+    if row is None:
+        return None
+    classteacher = get_teacher(conn, row[2]) if row[2] else None
+    home_room = get_room(conn, row[3]) if row[3] else None
+    lesson_requirements = get_lesson_requirements(conn, id)
+    return schoolclass(name=row[1], id=row[0], classteacher=classteacher, room=home_room)
+
+def get_all_schoolclasses(conn) -> list[schoolclass]:
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM schoolclass")
+    return [get_schoolclass(conn, row[0]) for row in cursor.fetchall()]
+
+def get_lesson_requirements(conn, class_id) -> list[dict]:
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT subject, teacher_id, hours, room_type FROM lesson_requirements WHERE class_id = ?",
+        (class_id,)
+    )
+    return [
+        {"subject": row[0], "teacher_id": row[1], "hours": row[2], "room_type": row[3]}
+        for row in cursor.fetchall()
+    ]
+
+

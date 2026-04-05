@@ -39,11 +39,11 @@ class room:
 
 class schoolclass:
 
-    def __init__(self, name:str, id:int, unavailability:set = None, subjects:set = None, classteacher:teacher = None, room:room = None):
+    def __init__(self, name:str, id:int, unavailability:set = None, lesson_requirements:set = None, classteacher:teacher = None, room:room = None):
         self.id = id
         self.name = name
         self.unavailability = {tuple(s) for s in unavailability} if unavailability else set()
-        self.subjects = {tuple(s) for s in subjects} if subjects else set()
+        self.lesson_requirements = {tuple(s) for s in lesson_requirements} if lesson_requirements else set()
         self.classteacher = classteacher
         self.room = room
 
