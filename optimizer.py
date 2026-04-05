@@ -15,5 +15,3 @@ def main(conn):
     teacher_unavailabilities = [t.unavailabilities for t in teachers]
     room_unavailabilities = [r.unavailabilities for r in rooms]
     schoolclass_lesson_requirements = [s.lesson_requirements for s in schoolclasses]
-    
-
